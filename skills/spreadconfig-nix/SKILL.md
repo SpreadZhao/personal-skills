@@ -15,9 +15,10 @@ description: Maintain the spreadconfig multi-host NixOS repository. Use for inst
 
 - Work from the resolved repository root.
 - Check `git status --short` first. Preserve unrelated user changes and staged files. If a related file is already dirty, inspect the diff before editing it.
-- Determine the target host before host-specific edits. Prefer an explicit user-provided host; otherwise use `hostname -s`. Valid hosts have `hosts/<host>/host.nix`; `hosts/lib` is the shared constructor, not a host.
-- Each `host.nix` declares hardware facts, profile imports, and NixOS/Home Manager module lists. `hosts/lib/default.nix` constructs the same `host` argument for both module systems before module evaluation. Shared modules read `host.cpu`, `host.gpu`, `host.capabilities`, and `host.profile`; prefer capability checks to repeated host name lists. CPU vendor does not imply GPU vendor, and `null` capabilities mean unknown.
-- Keep shared modules in `modules/home` or `modules/nixos`. Put host policies in `hosts/<host>/{home,nixos}/profile.nix`, hardware-specific leaf modules under the same directories, and application assets under `modules/home/<app>/{files,scripts}`. Host native fragments live in `hosts/<host>/home/<app>/`. Preserve generated `hardware-configuration.nix` format. Niri monitor layouts stay in per-host KDL files.
+- Never execute `switch`, including through maintenance wrappers or their defaults. Build and evaluate configuration changes, then give activation commands to the user to run manually.
+- Determine the target host before host-specific edits. Prefer an explicit user-provided host; otherwise use `hostname -s`. Valid hosts have `hosts/<host>/host.nix`.
+- Each `host.nix` declares hardware facts, profile imports, and NixOS/Home Manager module lists. `lib/host-context.nix` constructs the same `host` argument for both module systems before module evaluation. Shared modules read `host.cpu`, `host.gpu`, `host.capabilities`, and `host.profile`; prefer capability checks to repeated host name lists. CPU vendor does not imply GPU vendor, and `null` capabilities mean unknown.
+- Keep shared modules in `modules/home` or `modules/nixos`. Put host policies in `hosts/<host>/{home,nixos}/profile.nix`, hardware-specific leaf modules under the same directories, and application assets under `modules/home/<app>/{files,scripts}`. Host native fragments live in `hosts/<host>/home/<app>/`. Preserve generated `hardware-configuration.nix` format. dwl display commands live in `hosts/<host>/home/dwl.nix` and run once at startup. Compile-time dwl settings use the spread-dwl Home Manager module and its generic `SDWL_*` macros.
 - `modules/home/default.nix` imports top-level `.nix` files and direct child directories containing `default.nix`; never keep both `<app>.nix` and `<app>/default.nix`. NixOS still imports top-level `.nix` modules. Plain package-only modules may remain single files.
 - Git-backed flakes omit untracked files. For work in progress, verify using `nix eval "path:$PWD#..." --no-write-lock-file` (or an equivalent path flake) so new files are included without changing the user’s index. Normal Git-backed evaluation requires new files to be tracked.
 
@@ -26,9 +27,9 @@ description: Maintain the spreadconfig multi-host NixOS repository. Use for inst
 - User app install: add `modules/home/<name>.nix` with `home.packages = [ pkgs.<pkg> ];`.
 - System package or service: add or edit `modules/nixos/<name>.nix` for shared behavior, or `hosts/<host>/nixos/*.nix` for host-only behavior.
 - Shared native config: edit `modules/home/<app>/files/`. Use `repoLink` for one file, `repoEntries` for a directory mapping, and `repoTree` to preserve an existing directory deployment. Pass repository-relative paths; runtime links must target the editable checkout, not the store copy.
-- Host config: put numeric and boolean policy in `home/profile.nix`; select native fragments through `spreadconfig.apps.<app>.hostConfig` in the host Home Manager module. Public config loads fixed fragment names, without host-name branches.
+- Host config: put shared policy in `home/profile.nix` and application settings in host application modules. Native fragments use the same path as the shared file under `hosts/<host>/home/<app>/files/`; `appSource` and `appEntries` select host overrides without host-name branches.
 - Scripts: edit the owning app’s `scripts/` tree and register with `spreadconfig.scriptFiles`. Preserve installed `~/scripts/...` paths. Shared libraries live in `script-tools`; maintenance commands live in `nix-tools`. Never infer the checkout root from a fixed number of parent directories.
-- New host support: create `hosts/<host>/host.nix` with `system`, `formFactor`, independent CPU/GPU facts, capabilities, profile imports, and module lists. Add real generated disk configuration and a per-host niri config. Shared `sns`/`sns_until` read the Home Manager-generated `~/.config/spreadconfig/host.sh`; do not duplicate these scripts per host. `SPREADCONFIG_HOST` selects an explicit target when running repository scripts for another machine.
+- New host support: create `hosts/<host>/host.nix` with `system`, `formFactor`, independent CPU/GPU facts, capabilities, profile imports, and module lists. Add real generated disk configuration. Put display startup commands in `home/dwl.nix` and import it from `home.nix`. Shared `sns`/`sns_until` read the Home Manager-generated `~/.config/spreadconfig/host.sh`; do not duplicate these scripts per host. `SPREADCONFIG_HOST` selects an explicit target when running repository scripts for another machine.
 
 ## Validation
 
@@ -41,13 +42,11 @@ After Nix edits:
    - `nix eval --raw --no-eval-cache .#nixosConfigurations.<host>.config.home-manager.users.spreadzhao.home.activationPackage.drvPath`
    - `nix eval --raw --no-eval-cache .#nixosConfigurations.<host>.config.system.build.toplevel.drvPath`
 4. For shared `modules/home` changes, evaluate the Home Manager activation package for every host. For shared `modules/nixos` changes, evaluate the system toplevel for every host. For host-specific changes, evaluate only that host unless shared dependencies changed.
-5. For asset changes, build the affected asset/link-tree sources without activation, check destinations and permissions, and validate each affected niri tree with `niri validate -c <tree>/config.kdl`. Confirm active links resolve to the application-owned sources. Run syntax checks and ShellCheck on changed Shell scripts.
-6. For host declarations or constructor changes, evaluate the affected system and Home Manager outputs. The `amd-desktop` disk placeholder intentionally blocks its full system evaluation until replaced; verify its host policy and Home Manager separately without weakening that assertion.
+5. For asset changes, build the affected asset/link-tree sources without activation and check destinations and permissions. Build each affected dwl package and slstatus configuration. Confirm active links resolve to the application-owned sources. Run syntax checks and ShellCheck on changed Shell scripts.
+6. For host declarations or constructor changes, evaluate the affected system and Home Manager outputs.
 7. For skill sources or workspace configuration changes, run `nix build --no-link .#checks.x86_64-linux.workspace-skills` to check the selected skill sources.
 
 If eval or build fails because Nix cannot access the user fetcher cache or another sandboxed cache path, rerun the same command with the required approval instead of treating it as a configuration failure.
-
-Do not apply the system unless the user asks to apply, switch, boot, update, or rebuild.
 
 ## Failure Handling
 
@@ -57,9 +56,9 @@ Do not apply the system unless the user asks to apply, switch, boot, update, or 
 
 ## Applying Or Updating
 
-Runtime scripts are installed at `~/scripts/nix` from `modules/home/nix-tools/scripts/nix`. All hosts use the same commands and generated host context. Prefer these when applying on the current machine:
+Runtime scripts are installed at `~/scripts/nix` from `modules/home/nix-tools/scripts/nix`. All hosts use the same commands and generated host context. Give activation commands to the user. For authorized next-boot work, pass `boot` explicitly to the maintenance wrappers.
 
-- Apply current config: `~/scripts/nix/sns_until switch`
+- User-run activation: `~/scripts/nix/sns_until switch`
 - Build for next boot: `~/scripts/nix/sns_until boot`
 - Update flake and build: `~/scripts/nix/nix_update boot`
 - Full update plus cleanup: `~/scripts/nix/nix_full_update boot`
@@ -77,4 +76,4 @@ SPREADCONFIG_HOST=thinkbook "$SKILL_DIR/scripts/resolve-nix-script" sns
 
 The resolver accepts `--repo` before `SPREADCONFIG_REPO` and checkout discovery, in that order. It validates the selected host and returns `modules/home/nix-tools/scripts/nix/<name>`.
 
-Use `switch` for ordinary Home Manager or service changes the user wants now. Use `boot` for kernel, NVIDIA, boot, filesystem, generation cleanup, or broad update work unless the user explicitly wants a live switch.
+Maintenance wrappers may default to `switch`; always pass the action explicitly.
