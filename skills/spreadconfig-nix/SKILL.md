@@ -1,79 +1,77 @@
 ---
 name: spreadconfig-nix
-description: Maintain the spreadconfig multi-host NixOS repository. Use for installing or removing applications, changing Home Manager or NixOS modules, editing host-specific settings, updating flakes, rebuilding or switching systems, cleaning generations, debugging Nix eval/build failures including fixed-output hash mismatches, and resolving shared modules/home/nix-tools/scripts/nix maintenance scripts for the target host.
+description: Maintain spreadconfig's multi-host NixOS and Home Manager configuration. Use for application and host changes, flake updates, build failures, generation cleanup and the repository's Nix maintenance scripts.
 ---
 
 # Spreadconfig Nix
 
-## Workspace Scope
+## Select the checkout and host
 
-- Resolve the target repository from an explicit request or `SPREADCONFIG_REPO`. Otherwise the resolver discovers a checkout containing `flake.nix` and `hosts/` from the current directory, Git root, or actual skill source's ancestors. Change into the selected repository before running git, Nix, or maintenance commands.
-- Workspace skill selection does not identify a target configuration repository; use `--repo` when the task names a different checkout from the skill's source.
-- Resolve bundled helpers relative to the loaded skill directory. The workspace and repository need not share a parent or contain their own installed skill copies.
+Use the requested checkout or `SPREADCONFIG_REPO`. Otherwise find the
+checkout containing `flake.nix` and `hosts/` from the working directory,
+Git root or skill location. Run `git status --short` there and inspect
+existing changes to files you need to edit. Keep unrelated edits and the
+user's index intact.
 
-## Core Rules
+Use the requested host, `SPREADCONFIG_HOST` or `hostname -s` and verify
+`hosts/<host>/host.nix`. For work on another checkout or host, set both
+`SPREADCONFIG_REPO` and `SPREADCONFIG_HOST` on maintenance commands to
+override the installed context in `~/.config/spreadconfig/host.sh`.
 
-- Work from the resolved repository root.
-- Check `git status --short` first. Preserve unrelated user changes and staged files. If a related file is already dirty, inspect the diff before editing it.
-- Never execute `switch`, including through maintenance wrappers or their defaults. Build and evaluate configuration changes, then give activation commands to the user to run manually.
-- Determine the target host before host-specific edits. Prefer an explicit user-provided host; otherwise use `hostname -s`. Valid hosts have `hosts/<host>/host.nix`.
-- Each `host.nix` declares hardware facts, profile imports, and NixOS/Home Manager module lists. `lib/host-context.nix` constructs the same `host` argument for both module systems before module evaluation. Shared modules read `host.cpu`, `host.gpu`, `host.capabilities`, and `host.profile`; prefer capability checks to repeated host name lists. CPU vendor does not imply GPU vendor, and `null` capabilities mean unknown.
-- Keep shared modules in `modules/home` or `modules/nixos`. Put host policies in `hosts/<host>/{home,nixos}/profile.nix`, hardware-specific leaf modules under the same directories, and application assets under `modules/home/<app>/{files,scripts}`. Host native fragments live in `hosts/<host>/home/<app>/`. Preserve generated `hardware-configuration.nix` format. dwl display commands live in `hosts/<host>/home/dwl.nix` and run once at startup. Compile-time dwl settings use the spread-dwl Home Manager module and its generic `SDWL_*` macros.
-- `modules/home/default.nix` imports top-level `.nix` files and direct child directories containing `default.nix`; never keep both `<app>.nix` and `<app>/default.nix`. NixOS still imports top-level `.nix` modules. Plain package-only modules may remain single files.
-- Git-backed flakes omit untracked files. For work in progress, verify using `nix eval "path:$PWD#..." --no-write-lock-file` (or an equivalent path flake) so new files are included without changing the user’s index. Normal Git-backed evaluation requires new files to be tracked.
+**Never execute `switch`, including through wrapper defaults.** Give the
+user any activation command to run manually. Use evaluation and builds
+for validation. `nixos-rebuild test` changes the running system.
 
-## Common Changes
+## Locate the change
 
-- User app install: add `modules/home/<name>.nix` with `home.packages = [ pkgs.<pkg> ];`.
-- System package or service: add or edit `modules/nixos/<name>.nix` for shared behavior, or `hosts/<host>/nixos/*.nix` for host-only behavior.
-- Shared native config: edit `modules/home/<app>/files/`. Use `repoLink` for one file, `repoEntries` for a directory mapping, and `repoTree` to preserve an existing directory deployment. Pass repository-relative paths; runtime links must target the editable checkout, not the store copy.
-- Host config: put shared policy in `home/profile.nix` and application settings in host application modules. Native fragments use the same path as the shared file under `hosts/<host>/home/<app>/files/`; `appSource` and `appEntries` select host overrides without host-name branches.
-- Scripts: edit the owning app’s `scripts/` tree and register with `spreadconfig.scriptFiles`. Preserve installed `~/scripts/...` paths. Shared libraries live in `script-tools`; maintenance commands live in `nix-tools`. Never infer the checkout root from a fixed number of parent directories.
-- New host support: create `hosts/<host>/host.nix` with `system`, `formFactor`, independent CPU/GPU facts, capabilities, profile imports, and module lists. Add real generated disk configuration. Put display startup commands in `home/dwl.nix` and import it from `home.nix`. Shared `sns`/`sns_until` read the Home Manager-generated `~/.config/spreadconfig/host.sh`; do not duplicate these scripts per host. `SPREADCONFIG_HOST` selects an explicit target when running repository scripts for another machine.
+Read `docs/application-layout.md` in the selected checkout for application
+layout, host setup and validation. Use `docs/install.md` for installation
+and generated hardware configuration.
 
-## Validation
+- `lib/host-context.nix` constructs the `host` argument for both module systems from `hosts/<host>/host.nix`. Check GPU and CPU facts independently. A `null` capability is unknown. Put host policy in the profiles imported by the declaration.
+- `modules/home/default.nix` imports top-level Nix files and direct child directories with `default.nix`. Choose one form per application. `modules/nixos/default.nix` imports top-level Nix files. Import host-specific modules explicitly from the host's configuration or Home Manager entry point.
+- Prefer application and module options for launch flags, desktop entries and services. Check options against the locked inputs. For package changes, check supported `override` arguments before patching a derivation.
+- With `home-manager.useGlobalPkgs = true`, set `nixpkgs.overlays` in a NixOS module. Home Manager shares that package set and rejects user-level overlays. Pass NixOS module arguments through `specialArgs` and Home Manager arguments through `home-manager.extraSpecialArgs`.
+- Keep native files and scripts under the owning application. Use `repoLink`, `repoEntries` and `repoTree` from `lib/mutable-files.nix` for editable checkout links. Use `appSource` or `appEntries` for host overrides. Register script maps with `spreadconfig.scriptFiles` to preserve installed paths under `~/scripts`.
+- Configure displays in `hosts/<host>/home/kanshi/files/config`. For dwl and slstatus, use the `spreadless` Home Manager options under `wayland.windowManager.dwl` and `programs.slstatus`.
+- The workspace's `links` in `flake.nix` select the skill and instruction paths. Edit the skill in `personal-skills/skills/spreadconfig-nix/`. To use a published revision, run `nix flake update personal-skills` in spreadconfig and reload the development shell.
 
-After Nix edits:
+## Validate the working tree
 
-1. Run `nixfmt` on changed `.nix` files. If `nixfmt` is not available in the current shell, use `nix develop -c nixfmt <files>`.
-2. Run `git diff --check`.
-3. Evaluate the affected host or hosts. Useful checks:
-   - `nix eval --json .#nixosConfigurations.<host>.config.home-manager.users.spreadzhao.home.packages`
-   - `nix eval --raw --no-eval-cache .#nixosConfigurations.<host>.config.home-manager.users.spreadzhao.home.activationPackage.drvPath`
-   - `nix eval --raw --no-eval-cache .#nixosConfigurations.<host>.config.system.build.toplevel.drvPath`
-4. For shared `modules/home` changes, evaluate the Home Manager activation package for every host. For shared `modules/nixos` changes, evaluate the system toplevel for every host. For host-specific changes, evaluate only that host unless shared dependencies changed.
-5. For asset changes, build the affected asset/link-tree sources without activation and check destinations and permissions. Build each affected dwl package and slstatus configuration. Confirm active links resolve to the application-owned sources. Run syntax checks and ShellCheck on changed Shell scripts.
-6. For host declarations or constructor changes, evaluate the affected system and Home Manager outputs.
-7. For skill sources or workspace configuration changes, run `nix build --no-link .#checks.x86_64-linux.workspace-skills` to check the selected skill sources.
+Use a path flake to include untracked files without staging them. Run
+`nixfmt` on changed Nix files and `git diff --check`. Set `host` to the
+selected host before running these checks.
 
-If eval or build fails because Nix cannot access the user fetcher cache or another sandboxed cache path, rerun the same command with the required approval instead of treating it as a configuration failure.
-
-## Failure Handling
-
-- For fixed-output hash mismatches, first identify whether the hash is defined in this repo or inside an external flake input. If the input is not current, update it. If latest upstream is still broken, prefer a small local override or `pkgs.applyPatches` patch over vendoring the whole upstream source.
-- For flake path errors after adding files, check whether the file is Git-tracked before changing Nix code.
-- For scripts that fail without output, run with shell tracing or inspect the reported line number before rewriting logic.
-
-## Applying Or Updating
-
-Runtime scripts are installed at `~/scripts/nix` from `modules/home/nix-tools/scripts/nix`. All hosts use the same commands and generated host context. Give activation commands to the user. For authorized next-boot work, pass `boot` explicitly to the maintenance wrappers.
-
-- User-run activation: `~/scripts/nix/sns_until switch`
-- Build for next boot: `~/scripts/nix/sns_until boot`
-- Update flake and build: `~/scripts/nix/nix_update boot`
-- Full update plus cleanup: `~/scripts/nix/nix_full_update boot`
-- Clean generations: `~/scripts/nix/nix_clean boot`
-
-When operating from the repo, resolve bundled helpers from the active skill
-directory, not from a repo-local `.agents/skills` directory:
-
-```bash
-SKILL_DIR="<directory containing this SKILL.md>"
-"$SKILL_DIR/scripts/resolve-nix-script" sns_until
-"$SKILL_DIR/scripts/resolve-nix-script" nix_update
-SPREADCONFIG_HOST=thinkbook "$SKILL_DIR/scripts/resolve-nix-script" sns
+```sh
+nix eval --raw --no-write-lock-file \
+  "path:$PWD#nixosConfigurations.$host.config.home-manager.users.spreadzhao.home.activationPackage.drvPath"
+nix eval --raw --no-write-lock-file \
+  "path:$PWD#nixosConfigurations.$host.config.system.build.toplevel.drvPath"
 ```
 
-The resolver accepts `--repo` before `SPREADCONFIG_REPO` and checkout discovery, in that order. It validates the selected host and returns `modules/home/nix-tools/scripts/nix/<name>`.
+Evaluate the affected output for each host that imports a changed module.
+Check both outputs for host declarations or constructor changes. Build
+affected asset trees, dwl or slstatus packages with `nix build --no-link`.
+Inspect link destinations and executable modes. Check changed shell scripts
+with their parser and ShellCheck.
 
-Maintenance wrappers may default to `switch`; always pass the action explicitly.
+For workspace changes, build the bundle with
+`nix build --no-link --no-write-lock-file "path:$PWD#checks.x86_64-linux.workspace-skills"`.
+Verify the installed links separately.
+
+For a hash mismatch, identify the failing fetcher and the revision and
+hash it expects. Check whether the repository or a locked input owns the
+hash. Verify the source before changing a pin or hash. Keep input updates
+scoped to the requested change.
+
+## Maintenance commands
+
+The installed scripts under `~/scripts/nix/` come from
+`modules/home/nix-tools/scripts/nix/`. To locate one in a checkout, set
+`SKILL_DIR` to the directory containing this file and run
+`"$SKILL_DIR/scripts/resolve-nix-script" --repo "$PWD" --host "$host" sns_until`.
+The resolver prints a path. Its flags apply only to the lookup.
+
+- `sns` and `sns_until` default to `switch`. Pass `build` explicitly. The user can activate with `~/scripts/nix/sns_until switch`.
+- `nix_update build` updates the lock file and builds. `nix_update` defaults to `boot`, which changes the next boot configuration. Use `boot` only when requested. Check `nix_update.exclude` and use `--non-core` or `--exclude` to limit updates. For one input, use `nix flake update <input>`.
+- `nix_clean` takes no arguments. Run it only for an explicit cleanup request. It removes unselected generations, refreshes the boot menu and runs garbage collection.
