@@ -9,20 +9,13 @@ inputs.personal-skills = {
   url = "github:SpreadZhao/personal-skills";
   flake = false;
 };
-# agent-workspace 的来源记录：
-catalog.leetcode-coach = {
-  source = inputs.personal-skills;
-  subdir = "skills/leetcode-coach";
-};
+
+# spreadconfig 的 NAW 工作区在 flake.nix 中声明技能链接。
+links.".agents/skills/spreadconfig-nix" = "${inputs.personal-skills}/skills/spreadconfig-nix";
 ```
 
-内容修改并提交推送后，在使用方运行
-`nix flake update personal-skills`；经 spreadconfig 引用的下游 workspace
-还需要更新自己的 spreadconfig input。
-已有链接不会自动替换为新来源；移除需要更新的旧入口，再进入环境或应用本机配置。
+推送内容后，在使用该技能的仓库中运行 `nix flake update personal-skills`，
+然后重新加载开发环境。新增或改名时同步目录、frontmatter name 和 agents/openai.yaml。
 
-新增或改名时同步目录、frontmatter name 和 agents/openai.yaml。
-技能目录、技能管理器与消费仓库的选择分别维护；spreadconfig 的
-skills/sources.nix 仍负责其 catalog、第三方来源加工及 globalSkills 选择。
-`spreadconfig-nix` 的操作目标从明确 `--repo`、SPREADCONFIG_REPO 或当前 checkout 发现，
-不从技能内容仓库推导配置仓库位置。
+`spreadconfig-nix` 通过 `--repo`、`SPREADCONFIG_REPO` 或当前工作目录定位
+spreadconfig 仓库，从该仓库的 `scripts/nix/` 查找维护脚本。

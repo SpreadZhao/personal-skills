@@ -200,9 +200,9 @@ Use explicit devices when:
 Validation commands for this repository:
 
 ```bash
-nixfmt modules/nixos/smartmontools.nix
+nixfmt profiles/system/modules/smartmontools.nix
 git diff --check
-nix eval --raw --no-eval-cache .#nixosConfigurations.HOST.config.system.build.toplevel.drvPath
+nix eval --raw --no-write-lock-file "path:$PWD#nixosConfigurations.HOST.config.system.build.toplevel.drvPath"
 ```
 
-Do not apply the system unless the user explicitly asks.
+Leave the system switch to the user.

@@ -5,14 +5,14 @@ usage() {
   cat >&2 <<'EOF'
 Usage: resolve-nix-script [--repo REPO_ROOT] [--host HOST] [SCRIPT_NAME]
 
-Print the repo-local nix helper script for HOST.
+Print the path to a Nix maintenance script in the checkout.
 Defaults:
   SCRIPT_NAME       sns_until
   HOST             $SPREADCONFIG_HOST, then hostname -s
   REPO_ROOT        $SPREADCONFIG_REPO, then local checkout discovery
 
 Script location:
-  modules/home/nix-tools/scripts/nix/SCRIPT_NAME
+  scripts/nix/SCRIPT_NAME
 HOST is validated against hosts/HOST/host.nix.
 EOF
 }
@@ -103,11 +103,11 @@ if [[ ! "$script_name" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
   exit 1
 fi
 
-script="$repo_root/modules/home/nix-tools/scripts/nix/$script_name"
+script="$repo_root/scripts/nix/$script_name"
 
 if [[ -f "$script" ]]; then
   printf '%s\n' "$script"
 else
-  echo "resolve-nix-script: script '$script_name' not found for host '$host'" >&2
+  echo "resolve-nix-script: script '$script_name' not found in $repo_root/scripts/nix" >&2
   exit 1
 fi

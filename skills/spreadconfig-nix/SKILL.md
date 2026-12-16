@@ -1,6 +1,6 @@
 ---
 name: spreadconfig-nix
-description: Maintain spreadconfig's multi-host NixOS and Home Manager configuration. Use for application and host changes, flake updates, build failures, generation cleanup and the repository's Nix maintenance scripts.
+description: Maintain spreadconfig's multi-host NixOS, integrated Home Manager and CLI agent profiles. Use for application and host changes, flake updates, build failures, generation cleanup and the repository's Nix maintenance scripts.
 ---
 
 # Spreadconfig Nix
@@ -29,7 +29,8 @@ layout, host setup and validation. Use `docs/install.md` for installation
 and generated hardware configuration.
 
 - `lib/host-context.nix` constructs the `host` argument for both module systems from `hosts/<host>/host.nix`. Check GPU and CPU facts independently. A `null` capability is unknown. Put host policy in the profiles imported by the declaration.
-- `modules/home/default.nix` imports top-level Nix files and direct child directories with `default.nix`. Choose one form per application. `modules/nixos/default.nix` imports top-level Nix files. Import host-specific modules explicitly from the host's configuration or Home Manager entry point.
+- The root flake builds NixOS and Home Manager together from one lock. `profiles/system/default.nix` imports top-level Nix files in `profiles/system/modules/`. `profiles/home/default.nix` imports top-level Nix files and direct child directories with `default.nix` in `profiles/home/modules/`. Choose one form per application. Import host-specific modules from the host's configuration or Home Manager entry point.
+- `profiles/agents/` has its own flake and lock for the Codex, Claude Code and Antigravity packages. Keep account launchers, settings, completions and user services in the Home Manager modules. Resolve binaries through `agentsProfile` at runtime. See `docs/cli-agents.md` for paths and accounts.
 - Prefer application and module options for launch flags, desktop entries and services. Check options against the locked inputs. For package changes, check supported `override` arguments before patching a derivation.
 - With `home-manager.useGlobalPkgs = true`, set `nixpkgs.overlays` in a NixOS module. Home Manager shares that package set and rejects user-level overlays. Pass NixOS module arguments through `specialArgs` and Home Manager arguments through `home-manager.extraSpecialArgs`.
 - Keep native files and scripts under the owning application. Use `repoLink`, `repoEntries` and `repoTree` from `lib/mutable-files.nix` for editable checkout links. Use `appSource` or `appEntries` for host overrides. Register script maps with `spreadconfig.scriptFiles` to preserve installed paths under `~/scripts`.
@@ -55,6 +56,9 @@ affected asset trees, dwl or slstatus packages with `nix build --no-link`.
 Inspect link destinations and executable modes. Check changed shell scripts
 with their parser and ShellCheck.
 
+For agent packages, run `./scripts/nix/sns agents build` and check the
+resulting package links and `versions` file.
+
 For workspace changes, build the bundle with
 `nix build --no-link --no-write-lock-file "path:$PWD#checks.x86_64-linux.workspace-skills"`.
 Verify the installed links separately.
@@ -66,12 +70,13 @@ scoped to the requested change.
 
 ## Maintenance commands
 
-The installed scripts under `~/scripts/nix/` come from
-`modules/home/nix-tools/scripts/nix/`. To locate one in a checkout, set
+Home Manager links `scripts/nix/` into `~/scripts/nix/`. Run scripts directly
+from the checkout before activation. To locate one, set
 `SKILL_DIR` to the directory containing this file and run
 `"$SKILL_DIR/scripts/resolve-nix-script" --repo "$PWD" --host "$host" sns_until`.
 The resolver prints a path. Its flags apply only to the lookup.
 
-- `sns` and `sns_until` default to `switch`. Pass `build` explicitly. The user can activate with `~/scripts/nix/sns_until switch`.
-- `nix_update build` updates the lock file and builds. `nix_update` defaults to `boot`, which changes the next boot configuration. Use `boot` only when requested. Check `nix_update.exclude` and use `--non-core` or `--exclude` to limit updates. For one input, use `nix flake update <input>`.
+- `sns` and `sns_until` default to `switch` for both `system` and `agents`. Pass `build` explicitly. The user can run `sns boot` to apply NixOS and Home Manager together on the next boot.
+- `nix_update` updates the root lock and defaults to `boot`. Use `boot` only when requested. Check `nix_update.exclude` and use `--non-core` or `--exclude` to limit updates. For one input, use `nix flake update <input>`.
+- `nix_update agents` updates `profiles/agents/flake.lock` and defaults to `switch`. Leave this command to the user. For a requested lock update without activation, run `nix_update build` or `nix_update agents build`. Both write the selected lock.
 - `nix_clean` takes no arguments. Run it only for an explicit cleanup request. It removes unselected generations, refreshes the boot menu and runs garbage collection.
