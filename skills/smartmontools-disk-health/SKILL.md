@@ -12,8 +12,8 @@ Use this skill to inspect disk health with `smartctl`, configure continuous moni
 ## Workspace Scope
 
 - Device inspection is machine-scoped and does not require a repository working directory.
-- For persistent NixOS configuration, load and follow `spreadconfig-nix`. Use an explicit repository override or the target checkout identified by the task; do not assume a personal checkout location.
-- Do not store health-check runtime output under the spreadconfig skill source unless the user explicitly asks for a reusable skill resource.
+- For persistent NixOS changes, use the target checkout and follow its repository instructions.
+- Keep diagnostic output outside the skill directory unless the user requests a reusable skill resource.
 
 ## Privileges
 
@@ -34,7 +34,7 @@ Do not interpret non-root `smartctl --scan` empty output, `/dev/nvme*` "No such 
    - long: `sudo smartctl -t long DEVICE`
    - results: `sudo smartctl -l selftest DEVICE`
 6. Configure NixOS smartd only after deciding whether autodetection is enough or explicit devices are safer.
-7. Validate with Nix eval/build checks. Do not switch or boot unless the user asks.
+7. Validate with Nix evaluation or build checks. Only run `switch` or `boot` if the user requests it and the repository permits it.
 
 ## NixOS Pattern
 
