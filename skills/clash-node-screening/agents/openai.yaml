@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clash Node Screening"
+  short_description: "Find Clash nodes that work with both Codex and agy"
+  default_prompt: "Use $clash-node-screening to test every node in the selected Clash profiles with Codex and agy and list the nodes that pass both checks."
