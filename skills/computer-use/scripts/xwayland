@@ -11,7 +11,7 @@ case "${1-}" in
 spawn)
     shift
     (($#)) || fail "expected a foreground X11 application"
-    for cmd in dwlctl Xwayland openbox xauth mcookie "$1"; do
+    for cmd in dwlctl xwayland-satellite xauth mcookie "$1"; do
         command -v -- "$cmd" >/dev/null || fail "missing command: $cmd"
     done
     dir=$(mktemp -d "$runtime.XXXXXXXX")
@@ -23,29 +23,30 @@ spawn)
     echo "$id"
     exit 0
     ;;
-key | type)
-    (($# >= 3)) || fail "expected a window ID and input"
-    action=$1
+clip)
+    (($# == 3)) || fail "expected a session window ID and text"
     id=$2
-    shift 2
+    text=$3
+    command -v -- xclip >/dev/null || fail "missing command: xclip"
     for dir in "$runtime".*; do
         [[ -f $dir/id && $(<"$dir/id") == "$id" ]] || continue
-        read -r number <"$dir/display" || fail "display unavailable"
-        [[ $number =~ ^[0-9]+$ && -s $dir/auth ]] || fail "display unavailable"
+        read -r disp <"$dir/display" || fail "display unavailable"
+        [[ $disp =~ ^:[0-9]+$ && -s $dir/auth ]] || fail "display unavailable"
         dwlctl state | awk -v id="$id" '$2 == id && /x11=0 private=1$/ { ok=1 } END { exit !ok }' ||
             fail "private window unavailable"
-        export XAUTHORITY="$dir/auth" DISPLAY=":$number"
-        exec xdotool "$action" -- "$@"
+        export XAUTHORITY="$dir/auth" DISPLAY="$disp"
+        printf '%s' "$text" | xclip -selection clipboard -in >/dev/null 2>&1
+        exit 0
     done
     fail "no private X display for $id"
     ;;
 session)
     : "${WAYLAND_SOCKET:?Run with dwlctl spawn}"
-    [[ $2 =~ ^[[:alnum:]]{8}$ ]] || fail "invalid session"
+    [[ ${2-} =~ ^[[:alnum:]]{8}$ ]] || fail "invalid session"
     dir=$runtime.$2
     shift 2
     ;;
-*) fail "usage: xwayland spawn PROGRAM [ARGS...] | key ID KEYS... | type ID TEXT" ;;
+*) fail "usage: xwayland spawn PROGRAM [ARGS...] | clip ID TEXT" ;;
 esac
 
 cleanup() {
@@ -56,29 +57,31 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# Load the server cookie before Xwayland chooses a free display number.
+# Load the cookie before xwayland-satellite picks a free display number.
+unset NOTIFY_SOCKET
 export XAUTHORITY="$dir/auth" WAYLAND_DISPLAY=/dev/null
 cookie=$(mcookie)
 touch "$XAUTHORITY"
 xauth -q <<<"add :0 . $cookie"
-coproc XSERVER {
-    exec Xwayland -displayfd 1 -auth "$XAUTHORITY" -nolisten tcp -noreset -shm -geometry 1500x960
-}
-server=$XSERVER_PID
+
+xwayland-satellite -auth "$XAUTHORITY" -nolisten tcp >"$dir/sat.log" 2>&1 &
+sat=$!
 exec {WAYLAND_SOCKET}>&-
 unset WAYLAND_SOCKET XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID
-read -r -t 10 -u "${XSERVER[0]}" number
-export DISPLAY=":$number"
-xauth -q <<<"add $DISPLAY . $cookie"
-echo "$number" >"$dir/display"
 
-export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
-XDG_CONFIG_HOME="$dir" XDG_CACHE_HOME="$dir" openbox --sm-disable --startup "touch '$dir/ready'" &
-wm=$!
-until [[ -f $dir/ready ]]; do
-    ((SECONDS < 15)) || exit 1
-    kill -0 "$wm"
+disp=""
+for _ in $(seq 1 200); do
+    if disp=$(sed -n '/Connected to Xwayland on :[0-9]/{s/.*Connected to Xwayland on \(:[0-9][0-9]*\).*/\1/p;q;}' "$dir/sat.log") && [[ -n $disp ]]; then
+        break
+    fi
+    kill -0 "$sat" 2>/dev/null || exit 1
     sleep 0.05
 done
+[[ -n $disp ]] || exit 1
+
+xauth -q <<<"add $disp . $cookie"
+printf '%s\n' "$disp" >"$dir/display"
+export DISPLAY="$disp" GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
+
 "$@" &
-wait -n "$server" "$wm" "$!"
+wait -n "$sat" "$!"
