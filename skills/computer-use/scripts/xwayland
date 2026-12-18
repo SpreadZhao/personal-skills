@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() {
+    echo "xwayland: $*" >&2
+    exit 1
+}
+
+runtime=${XDG_RUNTIME_DIR:?}/dwl-xwayland
+case "${1-}" in
+spawn)
+    shift
+    (($#)) || fail "expected a foreground X11 application"
+    for cmd in dwlctl Xwayland openbox xauth mcookie "$1"; do
+        command -v -- "$cmd" >/dev/null || fail "missing command: $cmd"
+    done
+    dir=$(mktemp -d "$runtime.XXXXXXXX")
+    if ! id=$(dwlctl spawn "$0" session "${dir##*.}" "$@"); then
+        rmdir "$dir" 2>/dev/null || true
+        exit 1
+    fi
+    printf '%s\n' "$id" >"$dir/id"
+    echo "$id"
+    exit 0
+    ;;
+key | type)
+    (($# >= 3)) || fail "expected a window ID and input"
+    action=$1
+    id=$2
+    shift 2
+    for dir in "$runtime".*; do
+        [[ -f $dir/id && $(<"$dir/id") == "$id" ]] || continue
+        read -r number <"$dir/display" || fail "display unavailable"
+        [[ $number =~ ^[0-9]+$ && -s $dir/auth ]] || fail "display unavailable"
+        dwlctl state | awk -v id="$id" '$2 == id && /x11=0 private=1$/ { ok=1 } END { exit !ok }' ||
+            fail "private window unavailable"
+        export XAUTHORITY="$dir/auth" DISPLAY=":$number"
+        exec xdotool "$action" -- "$@"
+    done
+    fail "no private X display for $id"
+    ;;
+session)
+    : "${WAYLAND_SOCKET:?Run with dwlctl spawn}"
+    [[ $2 =~ ^[[:alnum:]]{8}$ ]] || fail "invalid session"
+    dir=$runtime.$2
+    shift 2
+    ;;
+*) fail "usage: xwayland spawn PROGRAM [ARGS...] | key ID KEYS... | type ID TEXT" ;;
+esac
+
+cleanup() {
+    jobs -pr | xargs -r kill 2>/dev/null || true
+    wait
+    rm -rf -- "$dir"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+# Load the server cookie before Xwayland chooses a free display number.
+export XAUTHORITY="$dir/auth" WAYLAND_DISPLAY=/dev/null
+cookie=$(mcookie)
+touch "$XAUTHORITY"
+xauth -q <<<"add :0 . $cookie"
+coproc XSERVER {
+    exec Xwayland -displayfd 1 -auth "$XAUTHORITY" -nolisten tcp -noreset -shm -geometry 1500x960
+}
+server=$XSERVER_PID
+exec {WAYLAND_SOCKET}>&-
+unset WAYLAND_SOCKET XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID
+read -r -t 10 -u "${XSERVER[0]}" number
+export DISPLAY=":$number"
+xauth -q <<<"add $DISPLAY . $cookie"
+echo "$number" >"$dir/display"
+
+export GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb SDL_VIDEODRIVER=x11
+XDG_CONFIG_HOME="$dir" XDG_CACHE_HOME="$dir" openbox --sm-disable --startup "touch '$dir/ready'" &
+wm=$!
+until [[ -f $dir/ready ]]; do
+    ((SECONDS < 15)) || exit 1
+    kill -0 "$wm"
+    sleep 0.05
+done
+"$@" &
+wait -n "$server" "$wm" "$!"
