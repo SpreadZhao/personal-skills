@@ -1,4 +1,0 @@
-interface:
-  display_name: "Spreadconfig Skill Authoring"
-  short_description: "Manage personal skills and Nix catalogs"
-  default_prompt: "Use $spreadconfig-skill-authoring to create or update personal skill content and its Nix catalog selection."
