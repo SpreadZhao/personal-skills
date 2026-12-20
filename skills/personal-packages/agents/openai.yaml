@@ -1,0 +1,4 @@
+interface:
+  display_name: "Personal Packages"
+  short_description: "Update or add SpreadZhao/nix-packages packages and refresh locks"
+  default_prompt: "Use $personal-packages to update, repackage, or add a package in SpreadZhao/nix-packages, commit and push it, and update this repository's flake lock."
