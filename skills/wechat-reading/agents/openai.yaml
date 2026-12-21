@@ -1,0 +1,4 @@
+interface:
+  display_name: "WeChat Reading"
+  short_description: "Archive WeChat articles into annotated sb readings"
+  default_prompt: "Use $wechat-reading to archive this WeChat article under readings/wechat/ with full original text, annexed local images, inline understanding callouts, related notes, and references."

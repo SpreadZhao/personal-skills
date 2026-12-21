@@ -1,0 +1,4 @@
+interface:
+  display_name: "Conversation Diary"
+  short_description: "Turn free-form conversations into sb posts"
+  default_prompt: "Use $conversation-diary to discuss a topic with research and prior note lookup, then save a structured post with the visible transcript, summary, visuals, related notes, and references when asked."

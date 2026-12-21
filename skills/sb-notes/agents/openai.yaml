@@ -1,0 +1,4 @@
+interface:
+  display_name: "sb Notes"
+  short_description: "Manage notes and resources in an sb repository"
+  default_prompt: "Use $sb-notes to search, create, update, or validate notes and resources in the study-notes repository."

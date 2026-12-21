@@ -13,7 +13,7 @@ Prefer the bundled script instead of hand-copying image URLs. It uses the existi
 
 This skill does not own a repository. The output path decides where the archive
 is written. Resolve bundled scripts from the active skill directory, and do not
-use the spreadconfig skill source directory as an implicit archive destination.
+use the skill source directory as an implicit archive destination.
 
 ## Quick Start
 
