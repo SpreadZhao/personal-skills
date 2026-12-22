@@ -1,4 +1,4 @@
 interface:
   display_name: "Conversation Diary"
-  short_description: "Turn free-form conversations into cohesive tutorial-style sb posts"
-  default_prompt: "Use $conversation-diary to discuss a topic with research and prior note lookup, then write or refactor a cohesive, tutorial-style narrative post with inline visuals, related notes, and references when asked."
+  short_description: "Turn chats into cohesive tutorial-style sb posts with companion transcripts"
+  default_prompt: "Use $conversation-diary to discuss a topic with research and prior note lookup, then write or refactor a cohesive, tutorial-style narrative post in posts/ paired with its full verbatim transcript in posts/resources/ when asked."
