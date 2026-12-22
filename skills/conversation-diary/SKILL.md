@@ -1,67 +1,98 @@
 ---
 name: conversation-diary
-description: Conversational diary workflow for turning free-form chats into structured posts in an `sb` notes repository (`posts/`). Use when the user wants to think through ideas, technical questions, experiences, decisions, or reflections and save the conversation as a new or appended post only when explicitly asked.
+description: Conversational diary workflow for turning free-form chats into cohesive, tutorial-style narrative posts in an `sb` notes repository (`posts/`), or refactoring existing dialogue-log posts into that style. Use when the user wants to think through ideas, technical questions, experiences, decisions, or reflections and save or revise a post only when explicitly asked.
 ---
 
 # Conversation Diary
 
 ## Overview
 
-Coordinate free-form discussion first, then delegate repository writes to `sb-notes` when the user asks to save. Do not reimplement repository layout, frontmatter schema, `sb` Markdown rules, `git-annex` handling, or note validation here—load and follow `sb-notes` for all repository lookup and write steps.
+Coordinate free-form discussion first, then delegate repository lookup, frontmatter, `sb` Markdown formatting, `git-annex` handling, and validation to `sb-notes` when the user asks to write or revise a note. Do not reimplement `sb-notes` rules here—load and follow `sb-notes` for every repository operation.
 
 ## Conversation Mode
 
-- During ordinary discussion, do not create or modify any note files. Write only when the user explicitly asks to save, record, archive, append, revise, or update a note.
+- During ordinary discussion, do not create or modify any note files. Write only when the user explicitly asks to save, record, archive, append, revise, refactor, or update a note.
 - Act as a thinking partner rather than a passive summarizer. Ask targeted follow-up questions only when they sharpen understanding or future note quality (what happened, why it matters, what changed, what decision was made, what remains open).
 - Match the user's language and tone (Chinese prose by default for Chinese conversations).
 - **External research**: before making definitive claims about public, technical, current, or disputed topics, search primary or authoritative sources (docs, papers, issues, release notes) plus community discussions when practical tradeoffs matter. Cite direct links in visible replies. Do not over-research purely private reflection, and never fabricate sources.
-- **Prior note context**: when the topic connects to earlier notes, projects, decisions, or investigations, search the repository using `sb-notes` (`sb read` + `rg`). Reference helpful prior notes with root-relative Markdown links (`[Title](/posts/example.md)`), quote only minimal excerpts, and do not normalize away contradictions when the user's views have evolved.
-- Keep external sources and older notes distinct from the user's present experience. Never invent events, emotions, or conclusions not grounded in the conversation.
+- **Prior note context**: when the topic connects to earlier notes, projects, decisions, or investigations, search the repository using `sb-notes` (`sb read` + `rg`). Reference helpful prior notes with root-relative Markdown links (`[Title](/posts/example.md)`), quote only minimal excerpts, and do not smooth over contradictions when the user's views have evolved.
+- Keep external sources and older notes distinct from the user's present experience. Never invent facts, events, emotions, or conclusions not grounded in the conversation.
 
 ## Writing Mode
 
-When the user explicitly asks to save:
+When the user explicitly asks to save, write, or refactor a note:
 
 1. Load and follow `sb-notes`.
 2. Determine the write target under `posts/`:
-   - `date`: local date unless the user specifies another date.
+   - `date`: local date for a new post unless the user specifies another date; preserve the original `date` and refresh `updated` when refactoring or appending to an existing post.
    - `kind: post`.
    - `origin`: `co-authored` when AI co-developed, researched, or synthesized the discussion; `human` when primarily recording the user's own dictated narrative.
-   - `star: true` only if the user explicitly asks to star, pin, or highlight the post.
-   - Check nearby `posts/` via `sb-notes` to decide between creating `posts/YYYY-MM-DD_<slug>.md` or appending to an existing same-day/related post.
-3. Search or refresh related repository notes and external references when they materially enrich the saved post.
-4. Write the post with the sections below:
-   - `## 完整对话记录` first (unless the user explicitly asks for a summary-only post);
-   - `## 总结` (or topic-specific summary sections) capturing core conclusions, technical details, decisions, open questions, and reflections;
-   - `## 关联笔记` when prior notes informed the discussion (root-relative `.md` links with brief relevance notes);
-   - `## 外部参考` when external sources informed the discussion.
-5. Add visual explanations where genuinely helpful (see below).
-6. Run the `sb-notes` quality pass and verify transcript completeness and asset placement.
+   - `star: true` only if the user explicitly asks to star, pin, or highlight the post; omit `star` otherwise.
+   - Check nearby `posts/` via `sb-notes` to decide between creating `posts/YYYY-MM-DD_<slug>.md` or updating an existing related post.
+3. Search or refresh related repository notes and external references when they materially enrich the post.
+4. Draft the note as **one cohesive, single-pass narrative essay** following the Narrative & Tutor Principles below—do **not** dump raw turn-by-turn chat logs above a duplicated summary section unless the user explicitly asks for a verbatim transcript.
+5. Add inline visuals where they clarify a mechanism, architecture, or failure loop better than prose alone (see Visual Explanations).
+6. Run the self-audit and the `sb-notes` quality pass before reporting.
 
-## Transcript Preservation
+## Narrative and Tutor Principles
 
-- Preserve every in-scope visible user message and visible assistant reply in chronological order, including code blocks, commands, links, lists, and important wording.
-- Label turns clearly, for example `**用户：**` and `**AI：**` (append the assistant/model name only if explicitly known from visible context). Keep headings inside quoted replies at `###` or lower so they nest cleanly under `## 完整对话记录` in `sb`'s outline.
-- Exclude hidden chain-of-thought, raw tool execution logs, skill-injection wrappers, and internal metadata.
-- If earlier turns are missing from context, ask the user for them or confirm whether a clearly labeled partial transcript is acceptable; never present a partial transcript as complete.
+Write the saved note as if a sharp, candid technical tutor is walking a reader through the entire inquiry from first intuition to final judgment—never as a stitched-together chat dump followed by a repetitive summary, and never as a dry encyclopedia entry.
+
+- **Single-pass causal arc**:
+  - Open with a thesis-driven title (`主标题：副标题点明核心矛盾或核心结论`) and a crisp 1–2 paragraph introduction that frames the starting question, tension, or turning point immediately.
+  - Organize sections sequentially along the reasoning chain (`## 一、...`, `## 二、...`, ...) so each chapter motivates the next: starting intuition or problem -> mechanism and concrete evidence -> obstacle, counterexample, or failure -> deeper diagnosis and tradeoffs -> reusable engineering principles.
+  - Use natural causal transitions ("按理说……但现实恰恰相反", "再往深追一步……", "到这里看似完美，直到实测撞上……") instead of disconnected catalog headings.
+- **Tutor voice over encyclopedia tone**:
+  - Explain *why* a mechanism works or breaks before naming abstractions or jargon.
+  - Let concrete cases, real failures, source locations, numbers, and counterexamples carry the explanation rather than stacking abstract bullet lists.
+  - Cut all conversational scaffolding and filler (greetings, meta-remarks like "目前仍在讨论阶段", "问得好", "顺手问一句", or restated points that already appeared earlier).
+- **Weave evidence inline**:
+  - Place external papers, issues, docs, code findings, and prior notes directly where they prove, challenge, or sharpen the current point, rather than hoarding all references into a disconnected middle section.
+  - Be explicit about epistemic status: distinguish verified primary-source facts, hands-on measurements, and tentative inferences or custom adaptations.
+- **Zero loss of user-originated substance (Fidelity Checklist)**:
+  - Removing chat repetition must never drop substantive information from the conversation. Preserve every concrete element contributed or surfaced during the discussion:
+    - the user's initial hypothesis, goals, constraints, and real-world project context;
+    - concrete numbers, benchmarks, bugs found, failure root causes, and workarounds;
+    - the user's follow-up skepticism, pushback, taste/preferences, and course corrections;
+    - explicit decisions made and open questions left unresolved.
+  - Preserve the user's actual voice and stance: use first-person `我` for the user's own intuitions, experiences, projects, and decisions, and neutral phrasing (e.g., "源码审查中发现", "对照文档可见") for jointly investigated research or code-audit findings so you neither falsely claim AI-surfaced findings as manual work nor break flow with meta-chatter like "AI 帮我查到".
+- **Compact closing synthesis and references**:
+  - Close with a short synthesis section (`## <N>、总结与可复用的经验` or equivalent) distilling 3–6 actionable, non-redundant takeaways—do not re-narrate earlier chapters paragraph by paragraph.
+  - Nest `### 关联笔记` (root-relative `.md` links with one-line relevance notes) and `### 参考资料` (compact, grouped external links) directly under the closing synthesis chapter to keep the top-level outline focused on the narrative arc (use top-level `##` only when a short note has no closing synthesis chapter).
+
+## Verbatim Transcript Exception
+
+Only include a turn-by-turn transcript (`## 完整对话记录` with `**用户：**` / `**AI：**`) when the user **explicitly** requests preserving the exact original dialogue (for example, personal journaling or interviews where exact wording matters).
+
+- When triggered, keep headings inside quoted replies at `###` or lower, exclude hidden chain-of-thought, raw tool logs, and skill-injection wrappers, and keep any accompanying synthesis brief so it does not repeat the transcript word for word.
+- If earlier turns are missing from context, ask before claiming completeness.
 
 ## Visual Explanations
 
-- Only add diagrams or illustrations to summary/explanation sections when a visual makes an architecture, pipeline, tradeoff, or multi-stage relationship materially clearer than prose, a compact table, or a formula.
+- Add diagrams or illustrations **inline at the narrative point** where a visual makes an architecture, causal loop, tradeoff, or state transition materially clearer than prose, a compact table, or a formula.
 - Prefer lightweight options in order:
-  1. Fenced `mermaid` blocks (rendered natively to SVG by `sb`) for flows, sequences, and state diagrams;
-  2. Clean self-contained `.svg` diagrams (solid white background for light/dark theme compatibility) or generated images using whatever image-generation tool is available in the current environment.
-- Inspect generated or hand-drawn images before archiving to catch unreadable labels or broken layout. Save image files under `posts/resources/` and track them with `git annex add` via `sb-notes`.
-- Place the overview visual directly under `## 总结` and section visuals directly under their section headings. Do not interrupt `## 完整对话记录` with newly generated illustrations unless the image appeared during the conversation.
-- Keep formulas and essential technical facts in Markdown prose even when illustrated. If image generation is unavailable or fails, finish the post without broken placeholders and note the limitation.
+  1. Fenced `mermaid` blocks (rendered natively to SVG by `sb`) using standard diagram types (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`, etc.); quote labels containing parentheses or special punctuation, and avoid HTML tags inside labels.
+  2. Clean self-contained `.svg` diagrams (solid white background for light/dark theme compatibility) or generated images using an available image-generation tool.
+- Inspect generated or hand-drawn images before archiving to catch unreadable labels or broken layout. Store binary/media assets under `posts/resources/` and track them with `git annex add` via `sb-notes`.
+- When refactoring an existing post that already embeds valid local images in `posts/resources/`, inspect each image first so you place it where its content naturally converges (avoiding forward-reference spoilers), avoid duplicating an infographic's contents in an adjacent table, and never drop or orphan existing valid assets.
+- Keep formulas and essential technical facts in Markdown prose even when illustrated; never leave broken image placeholders.
 
-## Appending to an Existing Post
+## Appending and Refactoring Existing Posts
 
-- Keep existing frontmatter and refresh `updated`.
-- Add a clear continuation heading (`## 追加记录`, `## 今日补充`, `## 后续思考`, or a topic-specific heading), merging into an existing section only when directly expanding it.
-- Append only new turns and incremental conclusions; do not duplicate an existing transcript or summary.
+- **Appending**: Keep existing frontmatter, refresh `updated`, and add a clearly titled continuation section matching the post's cohesive narrative voice—merge new insights cleanly without pasting raw chat logs or duplicating earlier sections.
+- **Refactoring an old dialogue-log post**:
+  - Read the entire source note carefully first so no user observation, technical detail, bug, link, or attachment is missed.
+  - Keep the original `date`, refresh `updated`, and update `title`/`summary` if sharpening them improves clarity without changing the post's topic.
+  - Preserve every valid local link and existing `posts/resources/` asset, and verify none were dropped.
 
-## Boundaries and Final Report
+## Quality Self-Audit and Final Report
 
-- For sensitive personal topics, keep wording grounded, non-dramatic, and user-controlled; obey requests to omit or revise personal material.
-- After saving, report the changed file path, whether it was created or updated, title/tags used, checks run via `sb-notes`, and any open questions or limitations.
+Before reporting completion:
+
+1. Run the full `sb-notes` quality pass (`sb read --fields path,meta`, root-relative links verified on disk, no Obsidian wikilinks or `file://` URLs, math `$` delimiters checked so currency/variable signs do not accidentally trigger math mode, `git annex` status for binary assets, and `git status --short`).
+2. Check the finished prose against three tests:
+   - **No repetition**: Does the note read cleanly in one pass without saying the same thing twice?
+   - **No information loss**: Are all user intuitions, real-world details, skepticism/pushback, bugs/findings, decisions, and verified references intact?
+   - **Tutor flow**: Does every section motivate the next through concrete reasoning rather than reading like a static encyclopedia?
+3. For sensitive personal topics, keep wording grounded, non-dramatic, and user-controlled; obey requests to omit or revise personal material.
+4. Report the changed file path, whether it was created or updated, title/tags used, checks run via `sb-notes`, and any open questions or follow-ups.
