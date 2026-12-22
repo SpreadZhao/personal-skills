@@ -1,6 +1,6 @@
 ---
 name: computer-use
-description: Inspect or operate windows on spread-dwl, including native Wayland apps and new X11 instances on hidden tags. Use for desktop interaction, screenshots, and desktop state. Route web tasks to Playwright.
+description: Inspect or operate windows on spread-dwl, including native Wayland apps and isolated X11 instances. Use for desktop interaction, screenshots, and desktop state. Route web tasks to Playwright.
 ---
 
 # Computer Use
@@ -73,30 +73,42 @@ foreground seat.
 
 ## XWayland
 
-Existing shared X11 windows use one X server (built-in XWayland with `x11=1`,
-or the desktop `xwayland-satellite` on `:0` with `x11=0 private=0`). Inspect
-them with `lswt` and `grim`. `dwlctl` cannot isolate input to them. If the task
-needs that exact window, report the limitation and leave running instances
-alone.
+Check `dwlctl state` first. X11 windows already running in a private
+`xwayland-satellite` session appear as `x11=0 private=1`, including visible
+windows launched with `dwl-x11 spawn --visible`. Reuse them in place with
+`dwlctl pointer`, `dwlctl xkey`, `grim -T`, and `x11 clip`.
 
-For a new X11 instance, use [scripts/xwayland](scripts/xwayland). It starts a
-private rootless `xwayland-satellite` on a hidden tag and private seat through
-`dwlctl spawn`. The `xwayland-satellite` binary on `PATH` must be patched to
-clear `WAYLAND_SOCKET` before starting `Xwayland`. Check for single-instance
-processes first, including clients running in the tray. They can forward a
-launch to the user's desktop. Use a foreground command that stays alive for
-the whole session. Skip the Steam launch below if `pgrep -x steam` finds a
-running client. Set `skill` to the directory containing this SKILL.md.
+Shared X11 windows use one X server (built-in XWayland with `x11=1`, or the
+desktop `xwayland-satellite` on `:0` with `x11=0 private=0`). Inspect them with
+`lswt` and `grim`. `dwlctl` cannot isolate input to them. If the task needs
+that exact window, report the limitation and leave running instances alone.
+
+For a new X11 instance, use `dwl-x11` if installed, or
+[scripts/xwayland](scripts/xwayland). By default `spawn` starts a private
+rootless `xwayland-satellite` on a hidden tag with a private seat through
+`dwlctl spawn`. Add `--visible` for normal desktop placement with the same
+private seat, so the user can interact with the app before handing it off. The
+`xwayland-satellite` binary on `PATH` must be patched to clear `WAYLAND_SOCKET`
+before starting `Xwayland` and keep Wayland clipboard sync bound to the primary
+seat. Check for single-instance processes first, including clients running in
+the tray. They can forward a launch to the user's desktop. Use a foreground
+command that stays alive for the whole session. Skip the Steam launch below if
+`pgrep -x steam` finds a running client. Set `skill` to the directory containing
+this SKILL.md.
 
 ```bash
 x11() {
-    nix shell nixpkgs#xauth nixpkgs#xclip -c "$skill/scripts/xwayland" "$@"
+    if command -v dwl-x11 >/dev/null; then
+        dwl-x11 "$@"
+    else
+        nix shell nixpkgs#xauth nixpkgs#xclip -c "$skill/scripts/xwayland" "$@"
+    fi
 }
 id=$(x11 spawn steam -cef-disable-gpu)
 ```
 
 Because `xwayland-satellite` runs rootless, each X11 window and dialog gets
-its own native Wayland window ID on the hidden tag (`x11=0 private=1`).
+its own native Wayland window ID (`x11=0 private=1`).
 Capture each window individually with `grim -T "$id"` and confirm the app has
 loaded. Check `lswt` and `dwlctl state` for separate dialog IDs. Input
 isolation does not separate the application's profile or account.
@@ -119,11 +131,12 @@ x11 clip "$id" 'Hello 世界'
 dwlctl xkey "$id" -M ctrl -k v -m ctrl
 ```
 
-Pass the initial session ID to `x11 clip`, even when pasting into a separate
-dialog ID. The private `xwayland-satellite` clipboard stays isolated from the
-desktop clipboard.
+Pass any window or dialog ID from that isolated session to `x11 clip`. While
+the user's primary seat is focused elsewhere, the private `xwayland-satellite`
+clipboard stays isolated from the desktop clipboard.
 
-Quit the temporary app through its UI when finished. In Steam, choose
-**Exit** from the Steam menu. The helper stops `xwayland-satellite` and
-removes the session files. If the connection closes during exit, check
-`dwlctl state` to confirm the window ID has disappeared.
+When finished, quit temporary apps that you launched through their UI, and leave
+user-launched windows open. In Steam, choose **Exit** from the Steam menu. The
+helper stops `xwayland-satellite` and removes the session files. If the
+connection closes during exit, check `dwlctl state` to confirm the window ID has
+disappeared.
