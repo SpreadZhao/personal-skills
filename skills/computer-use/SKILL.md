@@ -1,6 +1,6 @@
 ---
 name: computer-use
-description: Inspect or operate windows on spread-dwl, including native Wayland apps and isolated X11 instances. Use for desktop interaction, screenshots, and desktop state. Route web tasks to Playwright.
+description: Inspect or operate desktop windows on spread-dwl, using dwlctl on an independent seat for native Wayland apps and foreground xdotool + grim for X11/XWayland apps. Use for desktop interaction, screenshots, and desktop state. Route web tasks to Playwright.
 ---
 
 # Computer Use
@@ -22,28 +22,31 @@ If a required tool or protocol is missing, report it and stop that operation.
   `window` line names the output and lists the tag mask, focus, XWayland
   status, and private seat status. Compare `tags` with `visible` on the
   corresponding `output` line. A shared bit means the window is on a visible
-  tag. Tag 1 has mask 1 and tag 9 has mask 256. With `xwayland-satellite`,
-  shared desktop X11 windows on `:0` also appear as `x11=0 private=0`.
+  tag. Tag 1 has mask 1 and tag 9 has mask 256.
+- With `xwayland-satellite`, desktop X11 windows on `:0` appear as
+  `x11=0 private=0` in `dwlctl state`. If a window may be X11, confirm with
+  `xdotool search --name "$title"` on `DISPLAY=:0` (see
+  [X11 and XWayland](#x11-and-xwayland)).
 - When the user says "this window", save the ID marked `focused=1` in `id`.
   Keep using that ID if the user changes focus or works in the same window.
   Resolve ambiguous targets before sending input.
 
-For X11 apps, follow [XWayland](#xwayland). For native Wayland, reuse
-an existing target in place. To open a new native Wayland instance,
-run `id=$(dwlctl spawn PROGRAM ARGS...)` and check its exit status. Across
-all outputs, `dwlctl` chooses a hidden tag with the fewest windows. It prints
-the ID of the first window the application maps. Use the application's
-independent-instance mode when needed. Single-instance launchers can forward
-requests to an existing process and bypass placement. If a launch times out,
-check the window list before continuing.
+For X11/XWayland apps, follow [X11 and XWayland](#x11-and-xwayland). For native
+Wayland, reuse an existing target in place. To open a new native Wayland
+instance on a hidden tag, run `id=$(dwlctl spawn PROGRAM ARGS...)` and check
+its exit status. Across all outputs, `dwlctl` chooses a hidden tag with the
+fewest windows and prints the ID of the first mapped window. Use the
+application's independent-instance mode when needed; single-instance launchers
+can forward requests to an existing process and bypass placement. If a launch
+times out, check the window list before continuing.
 
-## Operate and verify
+## Native Wayland
 
 Capture just the target with `grim -T "$id" "$image"`. Use a temporary PNG
-and delete it after inspection unless the user requested the image. For
-an explicit display screenshot use `grim -o "$output" "$image"`.
+and delete it after inspection unless the user requested the image. For an
+explicit display screenshot use `grim -o "$output" "$image"`.
 
-For native Wayland input, use `dwlctl` with the target window ID.
+Send native Wayland input through `dwlctl` with the target window ID:
 
 ```sh
 dwlctl key "$id" -- 'Hello 世界'
@@ -71,72 +74,51 @@ report the limitation. A fresh instance started with `dwlctl spawn` receives
 its seat at startup. Do not restart the user's app or replay actions on the
 foreground seat.
 
-## XWayland
+## X11 and XWayland
 
-Check `dwlctl state` first. X11 windows already running in a private
-`xwayland-satellite` session appear as `x11=0 private=1`, including visible
-windows launched with `dwl-x11 spawn --visible`. Reuse them in place with
-`dwlctl pointer`, `dwlctl xkey`, `grim -T`, and `x11 clip`.
+Operate X11 windows directly in the foreground on the desktop X display
+(`DISPLAY=:0`) with `grim` and `xdotool`. Do not start private X servers.
 
-Shared X11 windows use one X server (built-in XWayland with `x11=1`, or the
-desktop `xwayland-satellite` on `:0` with `x11=0 private=0`). Inspect them with
-`lswt` and `grim`. `dwlctl` cannot isolate input to them. If the task needs
-that exact window, report the limitation and leave running instances alone.
+Foreground X11 input uses the shared desktop pointer, focus, and (when pasting)
+clipboard. Make sure the target window is visible on the active tag, and inform
+the user before taking over foreground input if they may be typing.
 
-For a new X11 instance, use `dwl-x11` if installed, or
-[scripts/xwayland](scripts/xwayland). By default `spawn` starts a private
-rootless `xwayland-satellite` on a hidden tag with a private seat through
-`dwlctl spawn`. Add `--visible` for normal desktop placement with the same
-private seat, so the user can interact with the app before handing it off. The
-`xwayland-satellite` binary on `PATH` must be patched to clear `WAYLAND_SOCKET`
-before starting `Xwayland` and keep Wayland clipboard sync bound to the primary
-seat. Check for single-instance processes first, including clients running in
-the tray. They can forward a launch to the user's desktop. Use a foreground
-command that stays alive for the whole session. Skip the Steam launch below if
-`pgrep -x steam` finds a running client. Set `skill` to the directory containing
-this SKILL.md.
+Capture the target window with `grim -T "$id" "$image"` (or the visible output
+with `grim -o "$output" "$image"`), then locate the X11 window ID and geometry
+on `:0`:
 
 ```bash
-x11() {
-    if command -v dwl-x11 >/dev/null; then
-        dwl-x11 "$@"
+xdo() {
+    if command -v xdotool >/dev/null; then
+        DISPLAY=:0 xdotool "$@"
     else
-        nix shell nixpkgs#xauth nixpkgs#xclip -c "$skill/scripts/xwayland" "$@"
+        DISPLAY=:0 nix shell nixpkgs#xdotool -c xdotool "$@"
     fi
 }
-id=$(x11 spawn steam -cef-disable-gpu)
+xwin=$(xdo search --onlyvisible --name "$title" | tail -n1)
+eval "$(xdo getwindowgeometry --shell "$xwin")"
 ```
 
-Because `xwayland-satellite` runs rootless, each X11 window and dialog gets
-its own native Wayland window ID (`x11=0 private=1`).
-Capture each window individually with `grim -T "$id"` and confirm the app has
-loaded. Check `lswt` and `dwlctl state` for separate dialog IDs. Input
-isolation does not separate the application's profile or account.
-
-Use `dwlctl pointer` for mouse input. Move before clicking to let menus
-respond to hover. Use `dwlctl xkey` for keys, shortcuts, and text in the
-default XKB/evdev keymap. It sends non-synthetic key events over the private
-seat; `dwlctl key` uses `wtype`'s custom keymap and produces wrong characters
-in XWayland. For text outside the default keymap (such as CJK), load the
-session's isolated clipboard with `x11 clip` and paste into the target window.
-Never run X11 tools against the desktop display (`:0`).
+Account for output scaling when translating screenshot pixel coordinates to
+logical X11 coordinates `(rx, ry)` relative to the window, then convert to root
+coordinates `(X + rx, Y + ry)`:
 
 ```bash
-dwlctl pointer "$id" "$x" "$y" move 1 1
-dwlctl pointer "$id" "$x" "$y" click
-dwlctl xkey "$id" -- 'Hello'
-dwlctl xkey "$id" -k Return
-dwlctl xkey "$id" -M ctrl -k s -m ctrl
-x11 clip "$id" 'Hello 世界'
-dwlctl xkey "$id" -M ctrl -k v -m ctrl
+xdo windowactivate --sync "$xwin"
+xdo mousemove --sync $((X + rx)) $((Y + ry)) click 1
+xdo type --clearmodifiers -- 'Hello'
+xdo key Return
+xdo key ctrl+s
 ```
 
-Pass any window or dialog ID from that isolated session to `x11 clip`. While
-the user's primary seat is focused elsewhere, the private `xwayland-satellite`
-clipboard stays isolated from the desktop clipboard.
+For text that `xdotool type` does not input reliably (such as CJK), load the
+clipboard on `:0` with `xclip` and paste with `ctrl+v`:
 
-When finished, quit temporary apps that you launched through their UI, and leave
-user-launched windows open. In Steam, choose **Exit** from the Steam menu. The
-helper stops `xwayland-satellite` and removes the session files. If the
-connection closes during exit, check `dwlctl state` to confirm the window ID has
-disappeared.
+```bash
+printf '%s' 'Hello 世界' | DISPLAY=:0 nix shell nixpkgs#xclip -c xclip -selection clipboard -in >/dev/null 2>&1
+xdo key ctrl+v
+```
+
+Inspect a fresh `grim` screenshot after each action, and check for new dialog
+windows after opening menus or prompts. Leave user-launched windows open when
+finished.

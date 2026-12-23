@@ -1,4 +1,4 @@
 interface:
   display_name: "Computer Use"
-  short_description: "Operate dwl windows on an independent Wayland seat"
-  default_prompt: "Use $computer-use to inspect or operate a window without taking over my desktop."
+  short_description: "Operate Wayland and X11 windows on spread-dwl"
+  default_prompt: "Use $computer-use to inspect or operate a desktop window on spread-dwl."
