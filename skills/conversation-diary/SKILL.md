@@ -1,13 +1,11 @@
 ---
 name: conversation-diary
-description: Conversational diary workflow for turning free-form chats into cohesive, tutorial-style narrative posts in an `sb` notes repository (`posts/`) paired with standalone verbatim transcripts in `posts/resources/`, or refactoring existing dialogue-log posts into that layout. Use when the user wants to think through ideas, technical questions, experiences, decisions, or reflections and save or revise a post only when explicitly asked.
+description: Discuss experiences, technical questions and decisions, then save or revise a post in an sb notes repository only on explicit request. Manages dialogue capture, companion transcripts, and refactoring of existing conversation logs.
 ---
 
 # Conversation Diary
 
-## Overview
-
-Coordinate free-form discussion first, then delegate repository lookup, frontmatter, `sb` Markdown formatting, `git-annex` handling, and validation to `sb-notes` when the user asks to write or revise a note. Do not reimplement `sb-notes` rules here—load and follow `sb-notes` for every repository operation.
+Help the user develop their thinking through discussion. Use `sb-notes` for repository operations and `learning-article-style` for the main article when writing begins. Keep transcript handling here.
 
 ## Conversation Mode
 
@@ -30,36 +28,8 @@ When the user explicitly asks to save, write, or refactor a note:
    - `star: true` only if the user explicitly asks to star, pin, or highlight the post; omit `star` otherwise.
    - Check nearby `posts/` via `sb-notes` to decide between creating `posts/YYYY-MM-DD_<slug>.md` or updating an existing related post.
 3. Search or refresh related repository notes and external references when they materially enrich the post.
-4. Draft the main post (`posts/YYYY-MM-DD_<slug>.md`) as **one cohesive, single-pass narrative essay** following the Narrative & Tutor Principles below—do **not** paste raw turn-by-turn chat logs into the main post body.
-5. Archive the **full visible user-AI dialogue** in a separate companion Markdown file under `posts/resources/` (`posts/resources/YYYY-MM-DD_<slug>-transcript.md`) and link to it from the main post (see Companion Transcript File).
-6. Add inline visuals where they clarify a mechanism, architecture, or failure loop better than prose alone (see Visual Explanations).
-7. Run the self-audit and the `sb-notes` quality pass on both the main post and the companion transcript before reporting.
-
-## Narrative and Tutor Principles
-
-Write the main post as if a sharp, candid technical tutor is walking a reader through the entire inquiry from first intuition to final judgment—never as a stitched-together chat dump followed by a repetitive summary, and never as a dry encyclopedia entry.
-
-- **Single-pass causal arc**:
-  - Open with a thesis-driven title (`主标题：副标题点明核心矛盾或核心结论`) and a crisp 1–2 paragraph introduction that frames the starting question, tension, or turning point immediately.
-  - Organize sections sequentially along the reasoning chain (`## 一、...`, `## 二、...`, ...) so each chapter motivates the next: starting intuition or problem -> mechanism and concrete evidence -> obstacle, counterexample, or failure -> deeper diagnosis and tradeoffs -> reusable engineering principles.
-  - Use natural causal transitions ("按理说……但现实恰恰相反", "再往深追一步……", "到这里看似完美，直到实测撞上……") instead of disconnected catalog headings.
-- **Tutor voice over encyclopedia tone**:
-  - Explain *why* a mechanism works or breaks before naming abstractions or jargon.
-  - Let concrete cases, real failures, source locations, numbers, and counterexamples carry the explanation rather than stacking abstract bullet lists.
-  - Cut all conversational scaffolding and filler (greetings, meta-remarks like "目前仍在讨论阶段", "问得好", "顺手问一句", or restated points that already appeared earlier).
-- **Weave evidence inline**:
-  - Place external papers, issues, docs, code findings, and prior notes directly where they prove, challenge, or sharpen the current point, rather than hoarding all references into a disconnected middle section.
-  - Be explicit about epistemic status: distinguish verified primary-source facts, hands-on measurements, and tentative inferences or custom adaptations.
-- **Zero loss of user-originated substance (Fidelity Checklist)**:
-  - Removing chat repetition must never drop substantive information from the conversation. Preserve every concrete element contributed or surfaced during the discussion:
-    - the user's initial hypothesis, goals, constraints, and real-world project context;
-    - concrete numbers, benchmarks, bugs found, failure root causes, and workarounds;
-    - the user's follow-up skepticism, pushback, taste/preferences, and course corrections;
-    - explicit decisions made and open questions left unresolved.
-  - Preserve the user's actual voice and stance: use first-person `我` for the user's own intuitions, experiences, projects, and decisions, and neutral phrasing (e.g., "源码审查中发现", "对照文档可见") for jointly investigated research or code-audit findings so you neither falsely claim AI-surfaced findings as manual work nor break flow with meta-chatter like "AI 帮我查到".
-- **Compact closing synthesis and references**:
-  - Close with a short synthesis section (`## <N>、总结与可复用的经验` or equivalent) distilling 3–6 actionable, non-redundant takeaways—do not re-narrate earlier chapters paragraph by paragraph.
-  - Nest `### 关联笔记` (root-relative `.md` links with one-line relevance notes) and `### 参考资料` (compact, grouped external links) directly under the closing synthesis chapter to keep the top-level outline focused on the narrative arc (use top-level `##` only when a short note has no closing synthesis chapter).
+4. Identify the user's starting point, evidence, changes of mind, decisions, and outstanding questions from the visible discussion. Load and follow `learning-article-style` for the main post, including revisions and appendices. Keep a personal diary in the user's voice. Apply the style only to the authored prose, never to the verbatim transcript.
+5. Archive the full visible user-AI dialogue and link both files as described below. Run the quality checks on the resulting files.
 
 ## Companion Transcript File
 
@@ -82,19 +52,9 @@ Keep the main post focused on clean reading while preserving the full visible us
   - If earlier conversation turns are missing from context, note the boundary honestly or ask before claiming completeness.
   - If the user explicitly asks to omit the transcript (for example, private material they prefer not to archive verbatim) or explicitly asks to inline it in the main post, follow the user's request.
 
-## Visual Explanations
-
-- Add diagrams or illustrations **inline at the narrative point** where a visual makes an architecture, causal loop, tradeoff, or state transition materially clearer than prose, a compact table, or a formula.
-- Prefer lightweight options in order:
-  1. Fenced `mermaid` blocks (rendered natively to SVG by `sb`) using standard diagram types (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`, etc.); quote labels containing parentheses or special punctuation, and avoid HTML tags inside labels.
-  2. Clean self-contained `.svg` diagrams (solid white background for light/dark theme compatibility) or generated images using an available image-generation tool.
-- Inspect generated or hand-drawn images before archiving to catch unreadable labels or broken layout. Store binary/media assets under `posts/resources/` and track them with `git annex add` via `sb-notes`.
-- When refactoring an existing post that already embeds valid local images in `posts/resources/`, inspect each image first so you place it where its content naturally converges (avoiding forward-reference spoilers), avoid duplicating an infographic's contents in an adjacent table, and never drop or orphan existing valid assets.
-- Keep formulas and essential technical facts in Markdown prose even when illustrated; never leave broken image placeholders.
-
 ## Appending and Refactoring Existing Posts
 
-- **Appending**: Keep existing frontmatter, refresh `updated` in both the main post and its companion transcript, add a clearly titled continuation section to the main post matching its cohesive narrative voice, and append the new visible turns under `## 追加对话（YYYY-MM-DD）` in `posts/resources/YYYY-MM-DD_<slug>-transcript.md` (creating the companion file and top link if not yet present).
+- **Appending**: Keep existing frontmatter, refresh `updated` in both the main post and its companion transcript, integrate the new insight into the relevant section or add a clearly titled continuation, and append the new visible turns under `## 追加对话（YYYY-MM-DD）` in `posts/resources/YYYY-MM-DD_<slug>-transcript.md` (creating the companion file and top link if not yet present).
 - **Refactoring an old dialogue-log post**:
   - Read the entire source note carefully first so no user observation, technical detail, bug, link, or attachment is missed.
   - Extract the original visible dialogue section(s)—including any addendum dialogue sections—into `posts/resources/YYYY-MM-DD_<slug>-transcript.md` with clean frontmatter, heading hierarchy, and backlink, and add the top link right under the main post's H1.
@@ -105,10 +65,7 @@ Keep the main post focused on clean reading while preserving the full visible us
 
 Before reporting completion:
 
-1. Run the full `sb-notes` quality pass on **both** the main post and the companion transcript (`sb read --fields path,meta`, bidirectional root-relative links verified on disk, no Obsidian wikilinks or `file://` URLs, math `$` delimiters checked so currency/variable signs do not accidentally trigger math mode, companion `.md` confirmed in ordinary Git rather than `git-annex`, `git annex` status verified for binary assets, and `git status --short`).
-2. Check the finished main post against three tests:
-   - **No repetition**: Does the note read cleanly in one pass without saying the same thing twice?
-   - **No information loss**: Are all user intuitions, real-world details, skepticism/pushback, bugs/findings, decisions, and verified references intact, with the full verbatim dialogue preserved in the companion transcript?
-   - **Tutor flow**: Does every section motivate the next through concrete reasoning rather than reading like a static encyclopedia?
+1. Run the full `sb-notes` quality pass on the main post and, unless explicitly omitted, the companion transcript (`sb read --fields path,meta`, bidirectional root-relative links verified on disk, no Obsidian wikilinks or `file://` URLs, math `$` delimiters checked so currency/variable signs do not accidentally trigger math mode, companion `.md` confirmed in ordinary Git rather than `git-annex`, `git annex` status verified for binary assets, and `git status --short`).
+2. Run the `learning-article-style` review on the main post. Separately check transcript completeness against the available turns, including any explicit omissions or missing history.
 3. For sensitive personal topics, keep wording grounded, non-dramatic, and user-controlled; obey requests to omit or revise personal material.
 4. Report the changed file paths (main post and companion transcript), whether they were created or updated, title/tags used, checks run via `sb-notes`, and any open questions or follow-ups.

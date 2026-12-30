@@ -1,4 +1,4 @@
 interface:
   display_name: "Conversation Diary"
-  short_description: "Turn chats into cohesive tutorial-style sb posts with companion transcripts"
-  default_prompt: "Use $conversation-diary to discuss a topic with research and prior note lookup, then write or refactor a cohesive, tutorial-style narrative post in posts/ paired with its full verbatim transcript in posts/resources/ when asked."
+  short_description: "通过对话梳理经验和决策，按需写入日记并单独保存完整对话原文"
+  default_prompt: "用 $conversation-diary 和我讨论这个问题，等我明确要求写笔记时再整理正文并单独保存对话原文。"

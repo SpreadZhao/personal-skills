@@ -1,0 +1,4 @@
+interface:
+  display_name: "学习类文章写作"
+  short_description: "从真实问题和证据出发，把视频、讨论和解题过程写成连贯的学习文章"
+  default_prompt: "用 $learning-article-style 整理这份学习材料，沿着问题和证据展开，保留关键推导、误区和修正。"
