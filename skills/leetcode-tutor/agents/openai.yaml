@@ -1,0 +1,4 @@
+interface:
+  display_name: "LeetCode 引导式刷题教练"
+  short_description: "苏格拉底式出题引导、代码脚手架排错与图文串联复盘"
+  default_prompt: "使用 $leetcode-tutor 带我引导式刷一道 LeetCode 算法题，聊通思路后在代码仓库搭架子让我写代码排错，最后整理图文复盘笔记。"
